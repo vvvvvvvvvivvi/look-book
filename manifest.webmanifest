@@ -1,6 +1,6 @@
 {
-  "name": "Look Book",
-  "short_name": "Look Book",
+  "name": "look-book",
+  "short_name": "look-book",
   "description": "Outfit inspiration, tagged with where to buy each piece.",
   "start_url": "./",
   "scope": "./",
