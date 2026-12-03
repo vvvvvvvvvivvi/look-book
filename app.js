@@ -15,12 +15,17 @@
      l.tags.forEach((t) => {
        t.cats = Array.isArray(t.cats) ? t.cats.filter((c) => typeof c === 'string' && c.trim()) : [];
        t.own = !!t.own;
-       t.wish = !!t.wish;
+       t.wish = !!t.wish; // legacy flag from v1, no longer used
+       t.skip = !!t.skip; // true = you took it off the wishlist
        t.got = !!t.got;
        t.stores = Array.isArray(t.stores) ? t.stores : [];
      });
      return l;
    }
+   /* Every tagged piece is on the wishlist unless you own it or removed it.
+      Pieces bought via "Got it" stay listed under Got it. */
+   const onWishlist = (t) => !t.skip && (!t.own || t.got);
+   
    function allPieceCats(looks) {
      const extra = new Set();
      looks.forEach((l) => l.tags.forEach((t) => t.cats.forEach((c) => { if (!PIECE_CATS.includes(c)) extra.add(c); })));
@@ -343,16 +348,14 @@
            })
          : h('p', { class: 'hint', style: { margin: '6px 0' } }, 'still hunting for this one.'),
        !t.own && h('button', {
-         class: 'btn' + (t.wish ? ' ghost' : ''), type: 'button', style: { marginTop: '12px' },
-         'aria-pressed': t.wish ? 'true' : 'false',
+         class: 'btn' + (t.skip ? '' : ' ghost'), type: 'button', style: { marginTop: '12px' },
          onclick: async () => {
-           t.wish = !t.wish;
-           if (!t.wish) t.got = false;
+           t.skip = !t.skip;
            await saveLook(look);
-           toast(t.wish ? 'on the list. xoxo' : 'off the list.');
+           toast(t.skip ? 'off the list.' : 'back on the list. xoxo');
            redraw();
          }
-       }, t.wish ? 'On your wishlist ✓' : 'Save piece to wishlist')
+       }, t.skip ? 'Add back to wishlist' : 'Remove from wishlist')
      );
    }
    
@@ -414,7 +417,7 @@
            id: uid(),
            x: +clamp(((e.clientX - r.left) / r.width) * 100, 3, 97).toFixed(1),
            y: +clamp(((e.clientY - r.top) / r.height) * 100, 3, 97).toFixed(1),
-           name: '', brand: '', note: '', cats: [], own: false, wish: false, got: false,
+           name: '', brand: '', note: '', cats: [], own: false, skip: false, got: false,
            stores: [{ name: '', url: '', kind: 'secondhand', price: '' }]
          });
          selected = draft.tags.length - 1;
@@ -519,7 +522,7 @@
          h('label', { class: 'own-toggle' },
            h('input', {
              type: 'checkbox', checked: t.own,
-             onchange: (e) => { t.own = e.target.checked; if (t.wish) t.got = t.own; drawStage(); }
+             onchange: (e) => { t.own = e.target.checked; if (!t.own) t.got = false; drawStage(); }
            }),
            h('span', null, h('strong', null, 'I already own this'), h('br'), h('span', { class: 'muted' }, 'shows as yours, stays off the wishlist')))
        ));
@@ -573,7 +576,7 @@
    async function renderWishlist() {
      const looks = await loadLooks();
      const all = [];
-     looks.forEach((l) => l.tags.forEach((t, i) => { if (t.wish) all.push({ look: l, tag: t, n: i + 1 }); }));
+     looks.forEach((l) => l.tags.forEach((t, i) => { if (onWishlist(t)) all.push({ look: l, tag: t, n: i + 1 }); }));
      const wishCats = ['Any', ...new Set(all.flatMap((x) => x.tag.cats))];
      if (!wishCats.includes(wishCat)) wishCat = 'Any';
      const catRow = h('div', { class: 'chips scroll', style: { marginTop: '10px' }, role: 'group', 'aria-label': 'Filter by category' });
@@ -600,7 +603,7 @@
          (!q || [x.tag.name, x.tag.brand, x.look.title, ...x.tag.cats, ...x.tag.stores.map((s) => s.name)].join(' ').toLowerCase().includes(q)));
    
        if (!all.length) {
-         list.replaceChildren(h('p', { class: 'hint' }, 'nothing on the list yet. open a look and save a piece.'));
+         list.replaceChildren(h('p', { class: 'hint' }, 'nothing on the list yet. tag a piece on a look and it lands here.'));
          return;
        }
        if (!shown.length) {
